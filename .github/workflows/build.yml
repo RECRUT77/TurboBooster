@@ -1,8 +1,9 @@
-name: Build TurboBooster APK
+name: Build Turbo Booster APK
 
 on:
   push:
     branches: [ "main", "master" ]
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -10,64 +11,42 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Baixar arquivos do repositorio
+      - name: Baixar o código
         uses: actions/checkout@v4
 
-      - name: Descompactar e mapear projeto
+      - name: Descompactar TurboBooster.zip
+        run: unzip -o TurboBooster.zip
+
+      - name: Localizar o projeto Android
         run: |
-          unzip -o TurboBooster.zip
-          # Localiza onde esta o AndroidManifest.xml para achar a pasta exata do modulo app
-          MANIFEST_PATH=$(find . -name "AndroidManifest.xml" | head -n 1)
-          APP_MODULE_DIR=$(dirname $(dirname $(dirname "$MANIFEST_PATH")))
-          echo "Modulo encontrado em: $APP_MODULE_DIR"
-          
-          # Se o manifest estiver na raiz (sem pasta app/), organiza dentro de app/
-          if [ "$APP_MODULE_DIR" = "." ]; then
-            mkdir -p app
-            mv src build.gradle* libs proguard* app/ 2>/dev/null || true
-          elif [ "$APP_MODULE_DIR" != "./app" ]; then
-            mkdir -p app
-            cp -r "$APP_MODULE_DIR"/* app/
+          GRADLEW_PATH=$(find . -maxdepth 3 -name gradlew -type f | head -n 1)
+          if [ -z "$GRADLEW_PATH" ]; then
+            echo "::error::gradlew não encontrado."
+            exit 1
           fi
+          PROJECT_DIR=$(dirname "$GRADLEW_PATH")
+          echo "Projeto encontrado em: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          # Garante settings.gradle.kts e build.gradle.kts na raiz apontando para :app
-          cat << 'EOF' > settings.gradle.kts
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = "TurboBooster"
-          include(":app")
-          EOF
-
-          cat << 'EOF' > build.gradle.kts
-          plugins {
-              id("com.android.application") version "8.2.2" apply false
-              id("org.jetbrains.kotlin.android") version "1.9.22" apply false
-          }
-          EOF
-
-      - name: Configurar Java 17
+      - name: Instalar o Java 17
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
-          distribution: 'temurin'
+          distribution: temurin
+          java-version: "17"
 
-      - name: Compilar APK
-        run: gradle assembleDebug --no-daemon
+      - name: Configurar o Gradle (cache)
+        uses: gradle/actions/setup-gradle@v4
 
-      - name: Salvar APK gerado
+      - name: Dar permissão ao gradlew
+        run: chmod +x "$PROJECT_DIR/gradlew"
+
+      - name: Compilar o APK (debug)
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Salvar o APK nos Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TurboBooster-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: TurboBooster-v2.0-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
