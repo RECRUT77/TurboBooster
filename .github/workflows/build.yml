@@ -14,14 +14,16 @@ jobs:
       - name: Baixar o código
         uses: actions/checkout@v4
 
-      - name: Descompactar TurboBooster.zip
-        run: unzip -o TurboBooster.zip
+      - name: Extrair o ZIP
+        run: if [ -f TurboBooster.zip ]; then unzip -o TurboBooster.zip; fi
 
+      # Acha a pasta do projeto (onde está o gradlew), seja na raiz do repositório
+      # ou dentro de uma subpasta (ex.: TurboBooster/).
       - name: Localizar o projeto Android
         run: |
           GRADLEW_PATH=$(find . -maxdepth 3 -name gradlew -type f | head -n 1)
           if [ -z "$GRADLEW_PATH" ]; then
-            echo "::error::gradlew não encontrado."
+            echo "::error::gradlew não encontrado. Suba o conteúdo do projeto (gradlew, gradle/, app/, settings.gradle.kts...) no repositório."
             exit 1
           fi
           PROJECT_DIR=$(dirname "$GRADLEW_PATH")
@@ -47,6 +49,6 @@ jobs:
       - name: Salvar o APK nos Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TurboBooster-v2.0-debug-apk
+          name: TurboBooster-v3.0-debug-apk
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
